@@ -1,26 +1,17 @@
-//
-// Created by Алексей on 11.10.2026.
-//
-
-#ifndef LAB2_LU_FACTORISATION_H
-#define LAB2_LU_FACTORISATION_H
+#ifndef LU_H
+#define LU_H
 
 #include "Matrixs.h"
 
-Matrix* LU_factorisation(Matrix *A, long* IterCount);
-
-double getL(Matrix* T, int i , int j);
-
-double getR(Matrix* T, int i , int j);
-
-Matrix* forwardSM(Matrix* T, Matrix* b, long* IterCount); //forward substitution method
-
-Matrix* backwardSM(Matrix* T, Matrix* b, long* IterCount); //backward substitution method
-
+Matrix* LU_factorisation(Matrix *A);
+double getL(Matrix* T, int i, int j);
+double getR(Matrix* T, int i, int j);
+Matrix* forwardSM(Matrix* T, Matrix* b);
+Matrix* backwardSM(Matrix* T, Matrix* y);
 Matrix* createQMatrix(int n);
+/* Диагональ равномерно распределена от lambdaMin до lambdaMax (оба в (0,1)). */
+Matrix* builtDMatrix(int n, double lambdaMin, double lambdaMax);
+/* Случайный столбец со значениями из (-5,5). */
+Matrix* createXVector(int n, double min, double max);
 
-Matrix* builtDMatrix(int n, double cond);
-
-Matrix* createXVector(int n);
-
-#endif //LAB2_LU_FACTORISATION_H
+#endif

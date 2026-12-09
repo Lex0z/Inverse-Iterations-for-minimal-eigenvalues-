@@ -1,154 +1,144 @@
-//
-// Created by Алексей on 11.10.2026.
-//
-
 #include "LU.h"
-#include "Matrixs.h"
-#include <stdio.h>
-#include <stdlib.h>
+#include <float.h>
 #include <math.h>
+#include <stdio.h>
 
-Matrix* LU_factorisation(Matrix* A, long* IterCount) {
-    if (A->n != A->m) {
-        printf("Error in LU_factorisation: n != m");
-        return NULL;
-    }
-    int n = A->n;
-    Matrix* T = newMatrix(n,n);
-    for (int m = 0; m < n; m++) {
-        for (int j = m; j < n; j++) {
-            double s = 0;
-            for (int k = 0; k < m; ++k) {
-                s+=getL(T,m, k) * getR(T, k, j);
-                (*IterCount)+=2;
+Matrix* LU_factorisation(Matrix* A) {
+    if (A == NULL || A->d == NULL || A->n != A->m) return NULL;
+
+    const int n = A->n;
+    Matrix* T = newMatrix(n, n);
+    if (!T) return NULL;
+
+    // double scale = normMatrix(A);
+    // if (!isfinite(scale) || scale == 0.0) {
+    //     freeMatrix(T);
+    //     return NULL;
+    // }
+    // const double pivotTolerance = DBL_EPSILON * scale * n;
+
+    for (int k = 0; k < n; ++k) {
+        /* Строка U */
+        for (int j = k; j < n; ++j) {
+            double sum = 0.0;
+            for (int p = 0; p < k; ++p) {
+                sum += getL(T, k, p) * getR(T, p, j);
             }
-            T->d[m * T->m + j] = A->d[m * A->m + j] - s; // U_{mj}
-            (*IterCount)++;
+            T->d[k * n + j] = A->d[k * n + j] - sum;
         }
-        if (T->d[m * T->m + m] < 1e-12) {
-            printf("Error in LU_factorisation: U_{%d%d} = 0", m, m);
+
+        const double pivot = T->d[k * n + k];
+        // if (!isfinite(pivot) || fabs(pivot) <= pivotTolerance) {
+        //     freeMatrix(T);
+        //     return NULL;
+        // }
+
+        if (pivot == 0.0) {
+            freeMatrix(T);
             return NULL;
         }
 
-        for (int i = m+1; i < n; ++i) {
-            double s = 0;
-            for (int k = 0; k < m; ++k) {
-                s += getL(T, i, k) * getR(T, k, m);
-                (*IterCount) += 2;
+        /* Столбец L */
+        for (int i = k + 1; i < n; ++i) {
+            double sum = 0.0;
+            for (int p = 0; p < k; ++p) {
+                sum += getL(T, i, p) * getR(T, p, k);
             }
-            T->d[i*n + m] = (A->d[i*n + m] - s) / getR(T,m,m); // L_{im}
-            (*IterCount)++;
+            T->d[i * n + k] = (A->d[i * n + k] - sum) / pivot;
         }
     }
     return T;
 }
 
-double getL(Matrix* T, int i , int j) {
-    if (i == j) {
-        return 1.0;
-    }
-    if (i>j) {
-        return T->d[i*T->m + j];
-    } else {
-        return 0.0;
-    }
+double getL(Matrix* T, int i, int j) {
+    if (i == j) return 1.0;
+    if (i > j) return T->d[i * T->m + j];
+    return 0.0;
 }
 
-double getR(Matrix* T, int i , int j) {
-    if (i>j) {
-        return 0.0;
-    } else {
-        return T->d[i*T->m + j];
-    }
+double getR(Matrix* T, int i, int j) {
+    if (i > j) return 0.0;
+    return T->d[i * T->m + j];
 }
 
-Matrix* forwardSM(Matrix* T, Matrix* b, long* IterCount) {
-    #define L(i, j) getL(T, i, j)
-
-    int n = T->n;
-    Matrix* y = newMatrix(n,1);
+Matrix* forwardSM(Matrix* T, Matrix* b) {
+    if (!T || !b || T->n != T->m || b->n != T->n || b->m != 1) return NULL;
+    const int n = T->n;
+    Matrix* y = newMatrix(n, 1);
+    if (!y) return NULL;
 
     for (int i = 0; i < n; ++i) {
-        double s = 0;
+        double sum = 0.0;
         for (int j = 0; j < i; ++j) {
-            s+= L(i,j)*y->d[j];
-            (*IterCount)++;
+            sum += getL(T, i, j) * y->d[j];
         }
-        y->d[i] = b->d[i] - s;
-        (*IterCount)++;
+        y->d[i] = b->d[i] - sum;
     }
-
-    #undef L
     return y;
 }
 
-Matrix* backwardSM(Matrix* T, Matrix* y, long* IterCount) {
-    #define U(i, j) getR(T, i, j)
-    int n = T->n;
+Matrix* backwardSM(Matrix* T, Matrix* y) {
+    if (!T || !y || T->n != T->m || y->n != T->n || y->m != 1) return NULL;
+    const int n = T->n;
     Matrix* x = newMatrix(n, 1);
+    if (!x) return NULL;
 
-    for (int i = n-1; i >= 0; --i) {
-        double s = 0;
-        for (int j = i+1; j < n; ++j) {
-            s+= U(i,j)*x->d[j];
-            (*IterCount)++;
+    for (int i = n - 1; i >= 0; --i) {
+        double sum = 0.0;
+        for (int j = i + 1; j < n; ++j) {
+            sum += getR(T, i, j) * x->d[j];
         }
-        x->d[i] = (y->d[i] - s)/U(i,i);
-        (*IterCount)++;
+        const double pivot = getR(T, i, i);
+        if (pivot == 0.0) {
+            freeMatrix(x);
+            return NULL;
+        }
+        x->d[i] = (y->d[i] - sum) / pivot;
     }
-
-    #undef U
     return x;
 }
 
 Matrix* createQMatrix(int n) {
-    int m = 1;
-    Matrix *W = createRandomMatrix(n,m, 0,1);
+    if (n <= 0) return NULL;
+    Matrix *w = createRandomMatrix(n, 1, -1.0, 1.0);
+    if (!w) return NULL;
 
-    double norm2 = 0.0;
-    for (int i = 0; i < n; i++) norm2 += W->d[i] * W->d[i];
-    norm2 = sqrt(norm2);
-    for (int i = 0; i < n; i++) W->d[i] /= norm2;
+    double norm = normVector2(w);
+    if (norm == 0.0) {
+        freeMatrix(w);
+        return NULL;
+    }
+    for (int i = 0; i < n; ++i) w->d[i] /= norm;
 
-    m = n;
-    Matrix *Q = newMatrix(n, m);
-    for (int i = 0; i < n; i++) {
-        for (int j = 0; j < m; j++) {
-            double e = 0;
-            if (i == j) {e = 1;}
-            Q->d[i * m + j] = e - 2 * W->d[i] * W->d[j];
+    Matrix *Q = newMatrix(n, n);
+    if (!Q) {
+        freeMatrix(w);
+        return NULL;
+    }
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            Q->d[i * n + j] = (i == j ? 1.0 : 0.0) - 2.0 * w->d[i] * w->d[j];
         }
     }
-
-    freeMatrix(W);
+    freeMatrix(w);
     return Q;
 }
 
-Matrix* builtDMatrix(int n, double cond) {
-    double* d = (double *)malloc(sizeof(double) * n);
-    for (int i = 0; i < n; i++) {
-        d[i] = 1 + (cond - 1) * i / (n - 1);
-    }
-    int m = n;
-    Matrix* D = newMatrix(n, m);
-    for (int i = 0; i < n; i++) {
-        for (int j = 0; j < m; j++) {
-            if (i == j) {D->d[i * m + j] = d[i];}
-            else { D->d[i * m + j] = 0; }
-        }
-    }
+Matrix* builtDMatrix(int n, double lambdaMin, double lambdaMax) {
+    if (n <= 0 || !isfinite(lambdaMin) || !isfinite(lambdaMax) ||
+        lambdaMin <= 0.0 || lambdaMax >= 1.0 || lambdaMin > lambdaMax) return NULL;
 
-    free(d);
+    Matrix* D = newMatrix(n, n);
+    if (!D) return NULL;
+    for (int i = 0; i < n; ++i) {
+        double value = (n == 1) ? lambdaMin :
+            lambdaMin + (lambdaMax - lambdaMin) * (double)i / (double)(n - 1);
+        D->d[i * n + i] = value;
+    }
     return D;
 }
 
-Matrix* createXVector(int n) {
-    double* d = (double *)malloc(sizeof(double) * n);
-    for (int i = 0; i < n; i++) {
-        d[i] = (double)i+1;
-    }
-
-    Matrix* x = createMatrix(n, 1, d);
-    free(d);
-    return x;
+Matrix* createXVector(int n, double min, double max) {
+    if (n <= 0) return NULL;
+    return createRandomMatrix(n, 1, min, max);
 }

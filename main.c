@@ -6,12 +6,13 @@
 
 #include "MemoryManager.h"
 #include "LU.h"
+#include "InverseIteration.h"
 
 #ifndef PROJECT_ROOT_DIR
 #define PROJECT_ROOT_DIR "."
 #endif
 
-#define N 30
+#define N 10
 
 typedef struct {
     double abs_error;
@@ -22,7 +23,6 @@ typedef struct {
 static int openCsv(const char* relativePath, char* path, size_t pathSize, FILE** output)
 {
     snprintf(path, pathSize, "%s/%s", PROJECT_ROOT_DIR, relativePath);
-    // printf("%s\n", path);
     *output = fopen(path, "w");
     if (*output == NULL) {
         perror(relativePath);
@@ -35,97 +35,11 @@ static void saveResult(FILE* file, const char* test, int n, double perturbation,
     fprintf(file, "%s,%d,%.2f,%d,%.12e,%.12e,%.6f\n", test, n, perturbation, repeat, result->abs_error, result->rel_error, result->time_ms);
 }
 
-static void writeHead(FILE* file) {
-    fprintf(file, "test,n,perturbation,repeat,abs_error,rel_error,time_ms\n");
-}
-
-static Matrix* buildAMatrix(const Matrix* Q, const Matrix* D, const Matrix* Qt) {
-    if (Q == NULL || D == NULL || Qt == NULL) { return NULL; }
-
-    Matrix* QD = multiplyMatrix(Q, D);
-    Matrix* A = NULL;
-    if (QD != NULL ) A = multiplyMatrix(QD, Qt);
-
-    freeMatrix(QD);
-    return A;
-}
-
-static Matrix* DissymmetrizationMatrix (const Matrix* A, const double* s) {
-    if (A == NULL || s == NULL) return NULL;
-    int n = A->n;
-    Matrix* T = copyMatrix(A);
-    if (T == NULL) return NULL;
-    for (int i = 0; i < n; ++i) {
-        if (i != 0) {
-            T->d[i*n + i-1]*= s[i]/s[i-1];
-        }
-        if (i != n-1) {
-            T->d[i*n + i+1]*= s[i]/s[i+1];
-        }
-    }
-    return T;
-}
-
-static double randomSigned(void) {
-    return 2.0 * ( ((double)rand() + 0.5) / ((double)RAND_MAX + 1.0) ) - 1.0;
-}
-
-static Matrix* createPerturbationDirection(const Matrix* T) {
-    if (T == NULL || T->n != T->m) return NULL;
-
-    int n = T->n;
-    Matrix* E = newMatrix(n, n);
-
-    if (E == NULL) return NULL;
-
-    for (int i = 0; i < n * n; ++i) {
-        E->d[i] = 0.0;
-    }
-
-    for (int i = 0; i < n; ++i) {
-        E->d[i * n + i] = randomSigned();
-
-        if (i < n - 1) {
-            E->d[i * n + i + 1] = randomSigned();
-            E->d[(i + 1) * n + i] = randomSigned();
-        }
-    }
-
-    double normE = frobeniusNorm(E);
-    double normT = frobeniusNorm(T);
-
-    if (normE == 0.0 || normT == 0.0 || !isfinite(normE) || !isfinite(normT)) {
-        freeMatrix(E);
-        return NULL;
-        }
-
-    double scale = normT / normE;
-
-    for (int i = 0; i < n * n; ++i) {
-        E->d[i] *= scale;
-    }
-
-    return E;
-}
-
-static Matrix* applyPerturbation(const Matrix* T, const Matrix* E, double percentage) {
-    if (T == NULL || E == NULL || T->n != T->m || E->n != T->n || E->m != T->m || percentage < 0.0) { return NULL; }
-
-    Matrix* result = copyMatrix(T);
-    if (result == NULL) return NULL;
-
-    double p = percentage / 100.0;
-
-    for (int i = 0; i < T->n; ++i) {
-        result->d[i * T->n + i] += p * E->d[i * T->n + i];
-
-        if (i < T->n-1) {
-            result->d[i*T->n + i+1] += p * E->d[i*T->n + i+1];
-            result->d[(i+1)*T->n + i] += p * E->d[(i+1)*T->n + i];
-        }
-    }
-
-    return result;
+static void writeHead(FILE* file){
+    fprintf(file,
+        "experiment,repeat,epsilon,q,normalization,"
+        "iteration,lambda_est,lambda_exact,lambda_error,"
+        "residual_abs,residual_rel,vector_norm,stop_reason\n");
 }
 
 static double randomRange(double min, double max) {
@@ -147,74 +61,330 @@ static Matrix* generateEigenvalues(int n, double step, double variation) {
     return roots;
 }
 
+// Создание диагональной матрицы с заданными собственными значениями
+static Matrix* createDiagonalMatrix(const double* values, int n)
+{
+    if (values == NULL || n <= 0) {
+        return NULL;
+    }
 
+    Matrix* D = newMatrix(n, n);
 
-static void experimentMethod(int repeats) {
-    if (repeats <= 0) return;
+    if (D == NULL) {
+        return NULL;
+    }
 
-
-    FILE* file = NULL;
-    char path[1024];
-    if (!openCsv("Data/methods.csv", path, sizeof(path), &file)) { return; }
-
-    writeHead(file);
-
-    const int n = 10;
-
-    for (int r = 1; r <= repeats; ++r) {
-
-        // Плохоотделимые собственные значения
-        Matrix* clustered = generateEigenvalues(n, 0.01, 0.002);
-
-        if (clustered) {
-            // runSpectrumTest("symmetric_clustered", n, clustered, 0, r, file);
-            // runSpectrumTest("nonsymmetric_clustered", n, clustered, 1, r, file);
-
-            freeMatrix(clustered);
-        }
-
-        // Хорошоотделимые собственные значения
-        Matrix* separated = generateEigenvalues(n, 0.5, 0.05);
-        if (separated) {
-            // runSpectrumTest("nonsymmetric_separated", n, separated, 1, r, file);
-            // runSpectrumTest("symmetric_separated", n, separated, 0, r, file);
-
-            freeMatrix(separated);
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            D->d[i * n + j] = (i == j) ? values[i] : 0.0;
         }
     }
 
-    fclose(file);
+    return D;
 }
 
-static void experimentDimension(int repeats) {
-    if (repeats <= 0) return;
+// Построение A = Q * D * Q^T
+static Matrix* buildAMatrix(
+    const Matrix* Q,
+    const Matrix* D,
+    const Matrix* Qt)
+{
+    if (Q == NULL || D == NULL || Qt == NULL) {
+        return NULL;
+    }
+
+    Matrix* QD = multiplyMatrix(Q, D);
+
+    if (QD == NULL) {
+        return NULL;
+    }
+
+    Matrix* A = multiplyMatrix(QD, Qt);
+
+    freeMatrix(QD);
+
+    return A;
+}
+
+// Запуск одного набора обратных итераций.
+// Передаём копию x0, чтобы каждый запуск начинался
+// с одного и того же начального вектора.
+static InverseIterationResult runOneIteration(Matrix* A, Matrix* LU, const Matrix* x0, double epsilon, int maxIterations,
+    int normalization, double lambdaExact, FILE* file, int experiment, int repeat, double q){
+    Matrix* x = copyMatrix(x0);
+
+    if (x == NULL) {
+        InverseIterationResult failed = {0};
+        return failed;
+    }
+
+    InverseIterationResult result = inverseIteration(A, LU, x, epsilon, maxIterations, normalization, lambdaExact, file, experiment, repeat, q
+    );
+
+    freeMatrix(x);
+
+    return result;
+}
+
+
+// ---------------------------------------------------------
+// ЭКСПЕРИМЕНТ 1. Влияние требуемой точности
+// ---------------------------------------------------------
+
+void experimentAccuracy(void)
+{
+    const double epsValues[] = {
+        1e-1, 1e-2, 1e-3, 1e-4,
+        1e-5, 1e-6, 1e-7, 1e-8,
+        1e-9, 1e-10, 1e-11, 1e-12,
+        1e-13, 1e-14, 1e-15, 1e-16
+    };
+
+    const int count = sizeof(epsValues) / sizeof(epsValues[0]);
+
+    const double eigenvalues[N] = {
+        0.1, 0.3, 0.4, 0.48, 0.56,
+        0.64, 0.72, 0.8, 0.88, 0.96
+    };
+
+    const double lambdaExact = 0.1;
+    const int maxIterations = 10000;
 
     FILE* file = NULL;
     char path[1024];
-    if (!openCsv("Data/dimension.csv", path, sizeof(path), &file)) { return; }
+
+    if (!openCsv(
+            "Data/experiment_1_accuracy.csv",
+            path,
+            sizeof(path),
+            &file)) {
+        return;
+    }
 
     writeHead(file);
 
-    for (int n = 2; n <= 20; ++n) {
+    // Создаём Q, D, A и LU один раз.
+    Matrix* Q = createQMatrix(N);
+    Matrix* D = createDiagonalMatrix(eigenvalues, N);
+    Matrix* Qt = transposeMatrix(Q);
 
-        for (int r = 1; r <= repeats; ++r) {
+    Matrix* A = buildAMatrix(Q, D, Qt);
+    Matrix* LU = LU_factorisation(A);
 
-            Matrix* roots = createRandomMatrix(1, n, 0.0, 1.0);
+    // Один начальный вектор для всех значений epsilon.
+    Matrix* x0 = createXVector(N, -5.0, 5.0);
 
-            if (!roots) continue;
+    if (!Q || !D || !Qt || !A || !LU || !x0) {
+        printf("Experiment 1: matrix creation failed\n");
+        fclose(file);
+        return;
+    }
 
-            // runSpectrumTest("dimension", n, roots, 1, r, file);
+    for (int i = 0; i < count; ++i) {
+        double epsilon = epsValues[i];
 
-            freeMatrix(roots);
-        }
+        printf("Experiment 1: epsilon = %.1e\n", epsilon);
+
+        runOneIteration(A, LU, x0, epsilon, maxIterations, 1, lambdaExact, file, 1, i + 1, 0.0);
     }
 
     fclose(file);
+
+    freeMatrix(Q);
+    freeMatrix(D);
+    freeMatrix(Qt);
+    freeMatrix(A);
+    freeMatrix(LU);
+    freeMatrix(x0);
 }
 
-int main(void) {
 
-    
+// ---------------------------------------------------------
+// ЭКСПЕРИМЕНТ 2. Влияние коэффициента сходимости q
+// ---------------------------------------------------------
+
+void experimentSeparation(void)
+{
+    // Здесь задаются непосредственно коэффициенты q.
+    const double qValues[] = {
+        0.06, 0.08, 0.1, 0.15, 0.2, 0.3, 0.5
+    };
+
+    const int count = sizeof(qValues) / sizeof(qValues[0]);
+
+    const double lambda1 = 0.05;
+
+    const double lambda3To10[] = {
+        0.86, 0.88, 0.90, 0.92,
+        0.94, 0.96, 0.98, 0.99
+    };
+
+    const double epsilon = 1e-10;
+    const int maxIterations = 10000;
+
+    FILE* file = NULL;
+    char path[1024];
+
+    if (!openCsv("Data/experiment_2_separation.csv", path, sizeof(path), &file)) {
+        return;
+    }
+
+    writeHead(file);
+
+    // Q и x0 остаются одинаковыми во всех запусках.
+    Matrix* Q = createQMatrix(N);
+    Matrix* Qt = transposeMatrix(Q);
+    Matrix* x0 = createXVector(N, -5.0, 5.0);
+
+    if (!Q || !Qt || !x0) {
+        printf("Experiment 2: initial matrix creation failed\n");
+        fclose(file);
+        return;
+    }
+
+    for (int i = 0; i < count; ++i) {
+
+        // Берём очередное значение q из массива.
+        double q = qValues[i];
+
+        // Из q вычисляем второе собственное значение.
+        double lambda2 = lambda1 / q;
+
+        // Формируем весь спектр матрицы.
+        double eigenvalues[N];
+
+        eigenvalues[0] = lambda1;
+        eigenvalues[1] = lambda2;
+
+        for (int j = 0; j < 8; ++j) {
+            eigenvalues[j + 2] = lambda3To10[j];
+        }
+
+        printf("Experiment 2: q = %.4f, lambda2 = %.6f\n", q, lambda2);
+
+        // Для каждого q создаём новую D и A.
+        Matrix* D = createDiagonalMatrix(eigenvalues, N);
+        Matrix* A = buildAMatrix(Q, D, Qt);
+
+        // LU-факторизация нужна для каждой новой матрицы A.
+        Matrix* LU = LU_factorisation(A);
+
+        if (D == NULL || A == NULL || LU == NULL) {
+            printf("Experiment 2: matrix creation failed for q = %.4f\n", q);
+
+            freeMatrix(D);
+            freeMatrix(A);
+            freeMatrix(LU);
+
+            continue;
+        }
+
+        runOneIteration( A, LU, x0, epsilon, maxIterations, 1, lambda1, file, 2,i + 1, q);
+
+        freeMatrix(D);
+        freeMatrix(A);
+        freeMatrix(LU);
+    }
+
+    fclose(file);
+
+    freeMatrix(Q);
+    freeMatrix(Qt);
+    freeMatrix(x0);
+}
+
+
+// ---------------------------------------------------------
+// ЭКСПЕРИМЕНТ 3. Влияние нормировки
+// ---------------------------------------------------------
+
+void experimentNormalization(void)
+{
+    const double eigenvalues[N] = {
+        0.05, 0.25, 0.35, 0.45, 0.55,
+        0.65, 0.72, 0.80, 0.90, 0.98
+    };
+
+    const double lambdaExact = 0.05;
+    const double epsilon = 1e-10;
+    const int maxIterations = 10000;
+
+    FILE* file = NULL;
+    char path[1024];
+
+    if (!openCsv(
+            "Data/experiment_3_normalization.csv",
+            path,
+            sizeof(path),
+            &file)) {
+        return;
+    }
+
+    writeHead(file);
+
+    Matrix* Q = createQMatrix(N);
+    Matrix* D = createDiagonalMatrix(eigenvalues, N);
+    Matrix* Qt = transposeMatrix(Q);
+
+    Matrix* A = buildAMatrix(Q, D, Qt);
+    Matrix* LU = LU_factorisation(A);
+
+    Matrix* x0 = createXVector(N, -5.0, 5.0);
+
+    if (!Q || !D || !Qt || !A || !LU || !x0) {
+        printf("Experiment 3: matrix creation failed\n");
+        fclose(file);
+        return;
+    }
+
+    // Сначала запуск с нормировкой.
+    runOneIteration(
+        A,
+        LU,
+        x0,
+        epsilon,
+        maxIterations,
+        1,              // Нормировка включена
+        lambdaExact,
+        file,
+        3,
+        1,
+        0.2             // q = 0.05 / 0.25
+    );
+
+    // Затем запуск без нормировки.
+    // Используется тот же начальный вектор.
+    runOneIteration(
+        A,
+        LU,
+        x0,
+        epsilon,
+        maxIterations,
+        0,              // Нормировка выключена
+        lambdaExact,
+        file,
+        3,
+        2,
+        0.2
+    );
+
+    fclose(file);
+
+    freeMatrix(Q);
+    freeMatrix(D);
+    freeMatrix(Qt);
+    freeMatrix(A);
+    freeMatrix(LU);
+    freeMatrix(x0);
+}
+
+int main(void)
+{
+    srand(1);
+
+    experimentAccuracy();
+    experimentSeparation();
+    experimentNormalization();
 
     cleanupMemory();
 
