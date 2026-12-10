@@ -1,9 +1,8 @@
 #include "InverseIteration.h"
 #include "LU.h"
 
-#include <float.h>
 #include <math.h>
-#include <stdlib.h>
+#include <stddef.h>
 
 static double vectorNormStable(const Matrix *x)
 {
@@ -59,20 +58,17 @@ const char *stopReasonString(StopReason reason)
 }
 
 InverseIterationResult inverseIteration(
-const Matrix *A,
+    const Matrix *A,
     const Matrix *LU,
     const Matrix *x0,
     double epsilon,
     int maxIterations,
     int normalize,
-    double lambdaExact,
-    FILE *file,
-    int experiment,
-    int repeat,
-    double q)
+    double lambdaExact)
 {
     InverseIterationResult result = {0};
     result.lambda = NAN;
+    result.lambda_exact = lambdaExact;
     result.abs_error = NAN;
     result.residual_abs = NAN;
     result.residual_rel = NAN;
@@ -82,7 +78,8 @@ const Matrix *A,
     result.eigenvector = NULL;
 
     if (!A || !LU || !x0 || A->n != A->m || LU->n != A->n || LU->m != A->m ||
-        x0->n != A->n || x0->m != 1 || epsilon <= 0.0 || maxIterations <= 0)
+        x0->n != A->n || x0->m != 1 || !isfinite(epsilon) || epsilon <= 0.0 ||
+        maxIterations <= 0 || !isfinite(lambdaExact) || (normalize != 0 && normalize != 1))
         return result;
 
     Matrix *x = copyMatrix(x0);
@@ -119,19 +116,19 @@ const Matrix *A,
             break;
         }
 
-        xNorm = vectorNormStable(y);
-        // if (!isfinite(xNorm)) {
-        //     freeMatrix(y);
-        //     result.reason = STOP_NONFINITE;
-        //     break;
-        // }
-        if (xNorm == 0.0) {
-            freeMatrix(y);
-            result.reason = STOP_ZERO_VECTOR;
-            break;
-        }
-
         if (normalize) {
+            xNorm = vectorNormStable(y);
+            if (!isfinite(xNorm)) {
+                freeMatrix(y);
+                result.reason = STOP_NONFINITE;
+                break;
+            }
+            if (xNorm == 0.0) {
+                freeMatrix(y);
+                result.reason = STOP_ZERO_VECTOR;
+                break;
+            }
+
             for (int i = 0; i < y->n; ++i) y->d[i] /= xNorm;
         }
 
@@ -158,16 +155,14 @@ const Matrix *A,
         result.residual_rel = residualRel;
         result.vector_norm = xNorm;
 
-        if (file) {
-            fprintf(file,
-                "%d,%d,%.17e,%.17e,%d,%d,%.17e,%.17e,%.17e,%.17e,%.17e\n",
-                experiment, repeat, q, epsilon, normalize, k,
-                lambda, result.abs_error, residualAbs, residualRel, xNorm);
-        }
-
-        if (residualRel <= epsilon) {
+        if (residualAbs/xNorm <= epsilon) {
             result.converged = 1;
             result.reason = STOP_RESIDUAL_TOL;
+        } else if (k == maxIterations) {
+            result.reason = STOP_MAX_ITER;
+        }
+
+        if (result.converged || k == maxIterations) {
             break;
         }
     }

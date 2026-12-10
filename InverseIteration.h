@@ -1,7 +1,6 @@
 #ifndef INVERSE_ITERATION_H
 #define INVERSE_ITERATION_H
 
-#include <stdio.h>
 #include "Matrixs.h"
 
 typedef enum {
@@ -16,6 +15,7 @@ typedef enum {
 typedef struct {
     int iterations;
     double lambda;
+    double lambda_exact;
     double abs_error;
     double residual_abs;
     double residual_rel;
@@ -26,15 +26,18 @@ typedef struct {
 } InverseIterationResult;
 
 /*
- * A  - исходная квадратная матрица;
+ * A - исходная квадратная матрица;
  * LU - результат однократного вызова LU_factorisation(A, ...);
- * x0 - начальный столбец;
+ * x0 - начальный столбец (функция создаёт собственную копию);
  * epsilon - допуск для относительной невязки;
  * maxIterations - максимальное число итераций;
  * normalize - 1: нормировать вектор после каждой итерации, 0: не нормировать;
- * lambdaExact - точное минимальное собственное значение (для тестовой матрицы);
- * history - CSV-файл истории или NULL. Заголовок CSV записывается вызывающей стороной.
- * experiment/repeat/seed/delta - метаданные для CSV.
+ * lambdaExact - точное минимальное собственное значение тестовой матрицы.
+ *
+ * Функция только выполняет метод и возвращает итоговую структуру.
+ * Запись результата (в том числе в CSV) выполняет вызывающий код.
+ * Память result.eigenvector принадлежит вызывающей стороне и должна быть
+ * освобождена через freeMatrix().
  */
 InverseIterationResult inverseIteration(
     const Matrix *A,
@@ -43,11 +46,7 @@ InverseIterationResult inverseIteration(
     double epsilon,
     int maxIterations,
     int normalize,
-    double lambdaExact,
-    FILE *file,
-    int experiment,
-    int repeat,
-    double q
+    double lambdaExact
 );
 
 const char *stopReasonString(StopReason reason);
