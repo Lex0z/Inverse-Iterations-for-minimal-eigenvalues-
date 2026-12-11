@@ -3,13 +3,15 @@ close all;
 clearvars;
 
 % Данные находятся в каталоге Data в корне проекта.
+scriptDir1 = fileparts(mfilename('fullpath'));
 scriptDir = fileparts(mfilename('fullpath'));
 projectDir = fileparts(scriptDir);
 dataDir = fullfile(projectDir, 'Data');
+% dataDir = 'C:\Users\2pm4\source\repos\Lex0z\Inverse-Iterations-for-minimal-eigenvalues-\Data\';
 
 accuracyData = readResults(fullfile(dataDir, 'experiment_1_accuracy.csv'));
 separationData = readResults(fullfile(dataDir, 'experiment_2_separation.csv'));
-normalizationData = readResults(fullfile(dataDir, 'experiment_3_normalization.csv'));
+% normalizationData = readResults(fullfile(dataDir, 'experiment_3_normalization.csv'));
 
 %% Эксперимент 1. Влияние требуемой точности epsilon
 % В CSV хранится одна итоговая строка на каждый запуск метода.
@@ -62,7 +64,7 @@ grid on;
 box on;
 xlabel('Коэффициент сходимости, q');
 ylabel('Абсолютная ошибка собственного значения');
-title(sprintf("Итоговая ошибка при \varepsilon = %.0e", eps));
+title(sprintf("Итоговая ошибка при $\\varepsilon$ = %.0e", eps), 'Interpreter', 'latex');
 legend('Абсолютная ошибка','Абсолютная невязка', 'Относительная невязка', 'Location','best');
 
 subplot(1, 2, 2);
@@ -78,48 +80,51 @@ title('Скорость сходимости');
 
 
 %% Эксперимент 3. Влияние нормировки
-figure('Name', 'Эксперимент 3. Влияние нормировки', 'Color', 'w');
 
-subplot(1, 2, 1);
-hold on;
-for repeat = unique(normalizationData.repeat)'
-    rows = normalizationData(normalizationData.repeat == repeat, :);
-    if rows.normalization(1) == 1
-        label = 'С нормировкой';
-    else
-        label = 'Без нормировки';
-    end
-    semilogy(rows.iteration, omitZerosForLog(rows.vector_norm), 'o-', ...
-        'LineWidth', 1.4, 'MarkerSize', 4, 'DisplayName', label);
-end
-hold off;
-grid on;
-box on;
-xlabel('Номер итерации');
-ylabel('Норма собственного вектора');
-title('Изменение нормы вектора');
-ylim([0,1]);
-legend('Location', 'best');
+plots3
 
-subplot(1, 2, 2);
-hold on;
-for repeat = unique(normalizationData.repeat)'
-    rows = normalizationData(normalizationData.repeat == repeat, :);
-    if rows.normalization(1) == 1
-        label = 'С нормировкой';
-    else
-        label = 'Без нормировки';
-    end
-    semilogy(rows.iteration, omitZerosForLog(rows.residual_rel), 'o-', ...
-        'LineWidth', 1.4, 'MarkerSize', 4, 'DisplayName', label);
-end
-hold off;
-grid on;
-box on;
-xlabel('Номер итерации');
-ylabel('Относительная невязка');
-title('Сходимость по невязке');
-legend('Location', 'best');
+% figure('Name', 'Эксперимент 3. Влияние нормировки', 'Color', 'w');
+% 
+% subplot(1, 2, 1);
+% hold on;
+% for repeat = unique(normalizationData.repeat)'
+%     rows = normalizationData(normalizationData.repeat == repeat, :);
+%     if rows.normalization(1) == 1
+%         label = 'С нормировкой';
+%     else
+%         label = 'Без нормировки';
+%     end
+%     semilogy(rows.iteration, omitZerosForLog(rows.vector_norm), 'o-', ...
+%         'LineWidth', 1.4, 'MarkerSize', 4, 'DisplayName', label);
+% end
+% hold off;
+% grid on;
+% box on;
+% xlabel('Номер итерации');
+% ylabel('Норма собственного вектора');
+% title('Изменение нормы вектора');
+% ylim([0,1]);
+% legend('Location', 'best');
+% 
+% subplot(1, 2, 2);
+% hold on;
+% for repeat = unique(normalizationData.repeat)'
+%     rows = normalizationData(normalizationData.repeat == repeat, :);
+%     if rows.normalization(1) == 1
+%         label = 'С нормировкой';
+%     else
+%         label = 'Без нормировки';
+%     end
+%     semilogy(rows.iteration, omitZerosForLog(rows.residual_rel), 'o-', ...
+%         'LineWidth', 1.4, 'MarkerSize', 4, 'DisplayName', label);
+% end
+% hold off;
+% grid on;
+% box on;
+% xlabel('Номер итерации');
+% ylabel('Относительная невязка');
+% title('Сходимость по невязке');
+% legend('Location', 'best');
 
 %% Локальные функции
 function data = readResults(filePath)

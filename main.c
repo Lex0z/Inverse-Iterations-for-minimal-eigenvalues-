@@ -81,11 +81,9 @@ static int writeIterationResult(
 
 // Формирование спектра тестовой матрицы.
 // Для математических индексов i = 2,...,N:
-// lambda_i = 1 - 0.1 * (11 - i) = 0.1 * (i - 1).
-// В исходной записи с (10 - i) получилось бы lambda_10 = 1,
-// что противоречит требованию lambda_i принадлежать (0, 1).
-// Поэтому используется сдвиг на единицу: все lambda_2,...,lambda_N
-// фиксированы и лежат в (0, 1), а lambda_1 = q * lambda_2.
+// lambda_i = 1 - 1/N * (N - i) = 0.1 * (i - 1).
+// фиксированы и лежат в (0, 1], а lambda_1 = q * lambda_2.
+
 static int createEigenvalues(double q, double* eigenvalues, int n)
 {
     if (eigenvalues == NULL || n < 2 || !isfinite(q) || q <= 0.0 || q >= 1.0) {
@@ -199,11 +197,6 @@ static void runIterations(
     result.eigenvector = NULL;
 }
 
-
-// ---------------------------------------------------------
-// ЭКСПЕРИМЕНТ 1. Влияние требуемой точности
-// ---------------------------------------------------------
-
 void experimentAccuracy(void)
 {
     const double q = 1.0 / 3.0;
@@ -271,15 +264,9 @@ void experimentAccuracy(void)
     freeMatrix(x0);
 }
 
-// ---------------------------------------------------------
-// ЭКСПЕРИМЕНТ 2. Влияние коэффициента сходимости q
-// ---------------------------------------------------------
 
 void experimentSeparation(void)
 {
-    // Девять равномерно распределённых значений из открытого интервала (0, 1):
-    // q = k / 10, k = 1, 2, ..., 9.
-    // const int qCount = 9;
     const int power = 16;
     const double epsilon = 1e-6;
     const int maxIterations = 10000;
@@ -319,7 +306,7 @@ void experimentSeparation(void)
 
         const double lambdaExact = eigenvalues[0];
 
-        printf("Experiment 2: q = %.4f, lambda1 = %.6f, lambda2 = %.6f\n",
+        printf("Experiment 2: q = %e, lambda1 = %e, lambda2 = %e\n",
                q, eigenvalues[0], eigenvalues[1]);
 
         // Все lambda_2,...,lambda_N остаются неизменными;
@@ -352,9 +339,6 @@ void experimentSeparation(void)
     freeMatrix(x0);
 }
 
-// ---------------------------------------------------------
-// ЭКСПЕРИМЕНТ 3. Влияние нормировки
-// ---------------------------------------------------------
 
 void experimentNormalization(void)
 {

@@ -12,18 +12,15 @@ static double vectorNormStable(const Matrix *x)
     return result;
 }
 
-static double rayleighQuotient(const Matrix *A, const Matrix *x)
+static double rayleighQuotient(const Matrix *y, const Matrix *x)
 {
     double numerator = 0.0;
     double denominator = 0.0;
-    const int n = A->n;
+    const int n = x->n;
 
     for (int i = 0; i < n; ++i) {
-        double axi = 0.0;
-        for (int j = 0; j < n; ++j)
-            axi += A->d[i * A->m + j] * x->d[j];
-        numerator += x->d[i] * axi;
-        denominator += x->d[i] * x->d[i];
+        numerator += x->d[i] * y->d[i];
+        denominator += y->d[i] * y->d[i];
     }
 
     if (denominator == 0.0) return NAN;
@@ -53,6 +50,7 @@ const char *stopReasonString(StopReason reason)
         case STOP_LU_FAILURE: return "lu_failure";
         case STOP_ZERO_VECTOR: return "zero_vector";
         case STOP_NONFINITE: return "nonfinite";
+        case STOP_ERROR_TOL: return "error_tol";
         default: return "invalid_input";
     }
 }
@@ -103,6 +101,8 @@ InverseIterationResult inverseIteration(
 
     result.reason = STOP_MAX_ITER;
 
+    double lambda_prev = 0.0;
+
     for (int k = 1; k <= maxIterations; ++k) {
         Matrix *z = forwardSM((Matrix *)LU, x);
         if (!z) {
@@ -115,6 +115,8 @@ InverseIterationResult inverseIteration(
             result.reason = STOP_LU_FAILURE;
             break;
         }
+
+        const double lambda = rayleighQuotient(y, x);
 
         if (normalize) {
             xNorm = vectorNormStable(y);
@@ -135,8 +137,6 @@ InverseIterationResult inverseIteration(
         freeMatrix(x);
         x = y;
 
-        const double lambda = rayleighQuotient(A, x);
-
         double residualAbs = NAN;
         double residualRel = NAN;
         calculateResidual(A, x, lambda, normA, &residualAbs, &residualRel);
@@ -155,12 +155,15 @@ InverseIterationResult inverseIteration(
         result.residual_rel = residualRel;
         result.vector_norm = xNorm;
 
-        if (residualAbs/xNorm <= epsilon) {
+        //  if (residualAbs/xNorm <= epsilon) {
+        if (k > 1 && fabs(lambda - lambda_prev)<epsilon) {
             result.converged = 1;
-            result.reason = STOP_RESIDUAL_TOL;
+            result.reason = STOP_ERROR_TOL;
         } else if (k == maxIterations) {
             result.reason = STOP_MAX_ITER;
         }
+
+        lambda_prev = lambda;
 
         if (result.converged || k == maxIterations) {
             break;

@@ -5,6 +5,7 @@
 
 typedef enum {
     STOP_RESIDUAL_TOL = 0,
+    STOP_ERROR_TOL,
     STOP_MAX_ITER,
     STOP_LU_FAILURE,
     STOP_ZERO_VECTOR,

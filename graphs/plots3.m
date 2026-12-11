@@ -1,6 +1,6 @@
-clc;
-close all;
-clearvars;
+% clc;
+% close all;
+% clearvars;
 
 % Данные находятся в каталоге Data в корне проекта.
 scriptDir = fileparts(mfilename('fullpath'));
@@ -41,7 +41,7 @@ figure('Name', 'Experiment 3: Normalization', ...
 %% Subplot 1. Норма вектора и абсолютная невязка
 
 ax1 = subplot(2, 1, 1);
-hold(ax1, 'on');
+
 
 % Левая ось: норма итерационного вектора
 yyaxis(ax1, 'left');
@@ -65,10 +65,13 @@ for j = 1:length(normalizationValues)
         'MarkerFaceColor', colors(j, :), ...
         'LineWidth', lineWidth, ...
         'MarkerSize', markerSize);
+    hold(ax1, 'on');
 
 end
 
 ylabel(ax1, '||x_k||_2');
+% ylim([-inf, 1])
+
 
 
 % Правая ось: абсолютная невязка
@@ -93,10 +96,12 @@ for j = 1:length(normalizationValues)
         'MarkerFaceColor', colors(j, :), ...
         'LineWidth', lineWidth, ...
         'MarkerSize', markerSize);
+    hold(ax1, 'on');
 
 end
 
 ylabel(ax1, '||Ax_k - \lambda_k x_k||_2');
+% ylim([-inf, 1])
 
 xlabel(ax1, 'Номер итерации k');
 title(ax1, 'Норма итерационного вектора и абсолютная невязка');
@@ -122,7 +127,7 @@ legend(ax1, ...
 %% Subplot 2. Апостериорная оценка и ошибка собственного значения
 
 ax2 = subplot(2, 1, 2);
-hold(ax2, 'on');
+
 
 hBound = gobjects(1, 2);
 hError = gobjects(1, 2);
@@ -157,6 +162,7 @@ for j = 1:length(normalizationValues)
         'MarkerFaceColor', colors(j, :), ...
         'LineWidth', lineWidth, ...
         'MarkerSize', markerSize);
+    hold(ax2, 'on');
 
 end
 
