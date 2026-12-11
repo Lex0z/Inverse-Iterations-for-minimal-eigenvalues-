@@ -12,6 +12,16 @@
 
 #define N 10
 
+void runNormalizationExperimentWithHistory(
+    const Matrix *A,
+    const Matrix *LU,
+    const Matrix *x0,
+    double epsilon,
+    int maxIterations,
+    double q,
+    double lambdaExact
+);
+
 static int openCsv(const char* relativePath, char* path, size_t pathSize, FILE** output)
 {
     snprintf(path, pathSize, "%s/%s", PROJECT_ROOT_DIR, relativePath);
@@ -83,14 +93,14 @@ static int createEigenvalues(double q, double* eigenvalues, int n)
     }
 
     for (int i = 2; i <= n; ++i) {
-        eigenvalues[i - 1] = 1.0 - 0.1 * (11.0 - (double)i);
+        eigenvalues[i - 1] = 1.0 - 1.0/n * (10.0 - (double)i);
     }
 
     eigenvalues[0] = eigenvalues[1] * q;
 
     // Дополнительно проверяем заявленный диапазон и упорядоченность спектра.
     for (int i = 0; i < n; ++i) {
-        if (!isfinite(eigenvalues[i]) || eigenvalues[i] <= 0.0 || eigenvalues[i] >= 1.0) {
+        if (!isfinite(eigenvalues[i]) || eigenvalues[i] <= 0.0 || eigenvalues[i] > 1.0) {
             return 0;
         }
         if (i > 0 && eigenvalues[i - 1] >= eigenvalues[i]) {
@@ -149,7 +159,7 @@ static Matrix* buildAMatrix(
 // Запуск одного набора обратных итераций.
 // inverseIteration() возвращает итоговую структуру после завершения метода;
 // здесь, на стороне вызывающего кода, результат записывается одной строкой.
-static void runOneIteration(
+static void runIterations(
     Matrix* A,
     Matrix* LU,
     const Matrix* x0,
@@ -158,7 +168,7 @@ static void runOneIteration(
     int normalization,
     double lambdaExact,
     FILE* file,
-    int experiment
+    int experiment,
     int repeat,
     double q)
 {
@@ -210,11 +220,7 @@ void experimentAccuracy(void)
     FILE* file = NULL;
     char path[1024];
 
-    if (!openCsv(
-            "Data/experiment_1_accuracy.csv",
-            path,
-            sizeof(path),
-            &file)) {
+    if (!openCsv("Data/experiment_1_accuracy.csv", path, sizeof(path), &file)) {
         return;
     }
 
@@ -249,9 +255,9 @@ void experimentAccuracy(void)
         const double epsilon = pow(10.0, (double)p);
         ++repeat;
 
-        printf("Experiment 1: epsilon = %.1e\n", epsilon);
+        printf("Experiment 1: epsilon = %.1e, lambda_extract = %.17g\n", epsilon, lambdaExact);
 
-        runOneIteration(A, LU, x0, epsilon, maxIterations, 1,
+        runIterations(A, LU, x0, epsilon, maxIterations, 1,
                         lambdaExact, file, 1, repeat, q);
     }
 
@@ -273,8 +279,9 @@ void experimentSeparation(void)
 {
     // Девять равномерно распределённых значений из открытого интервала (0, 1):
     // q = k / 10, k = 1, 2, ..., 9.
-    const int qCount = 9;
-    const double epsilon = 1e-10;
+    // const int qCount = 9;
+    const int power = 16;
+    const double epsilon = 1e-6;
     const int maxIterations = 10000;
 
     FILE* file = NULL;
@@ -300,9 +307,9 @@ void experimentSeparation(void)
         return;
     }
 
-    for (int i = 0; i < qCount; ++i) {
+    for (int p = 0; p <= power; ++p) {
         // q принимает значения 0.1, 0.2, ..., 0.9.
-        const double q = (double)(i + 1) / (double)(qCount + 1);
+        const double q = pow(10.0,(double)-p);
         double eigenvalues[N];
 
         if (!createEigenvalues(q, eigenvalues, N)) {
@@ -330,8 +337,8 @@ void experimentSeparation(void)
             continue;
         }
 
-        runOneIteration(A, LU, x0, epsilon, maxIterations, 1,
-                        lambdaExact, file, 2, i + 1, q);
+        runIterations(A, LU, x0, epsilon, maxIterations, 1,
+                        lambdaExact, file, 2, p + 1, q);
 
         freeMatrix(D);
         freeMatrix(A);
@@ -351,9 +358,9 @@ void experimentSeparation(void)
 
 void experimentNormalization(void)
 {
-    const double q = 0.2;
-    const double epsilon = 1e-10;
-    const int maxIterations = 10000;
+    const double q = 1.0 / 3.0;
+    const double epsilon = 1e-6;
+    const int maxIterations = 100;
     double eigenvalues[N];
 
     if (!createEigenvalues(q, eigenvalues, N)) {
@@ -363,31 +370,16 @@ void experimentNormalization(void)
 
     const double lambdaExact = eigenvalues[0];
 
-    FILE* file = NULL;
-    char path[1024];
-
-    if (!openCsv(
-            "Data/experiment_3_normalization.csv",
-            path,
-            sizeof(path),
-            &file)) {
-        return;
-    }
-
-    writeHead(file);
+    Matrix* x0 = createXVector(N, -5.0, 5.0);
 
     Matrix* Q = createQMatrix(N);
-    Matrix* D = createDiagonalMatrix(eigenvalues, N);
     Matrix* Qt = transposeMatrix(Q);
-
+    Matrix* D = createDiagonalMatrix(eigenvalues, N);
     Matrix* A = buildAMatrix(Q, D, Qt);
     Matrix* LU = LU_factorisation(A);
 
-    Matrix* x0 = createXVector(N, -5.0, 5.0);
-
     if (!Q || !D || !Qt || !A || !LU || !x0) {
         printf("Experiment 3: matrix creation failed\n");
-        fclose(file);
         freeMatrix(Q);
         freeMatrix(D);
         freeMatrix(Qt);
@@ -397,37 +389,7 @@ void experimentNormalization(void)
         return;
     }
 
-    // Сначала запуск с нормировкой.
-    runOneIteration(
-        A,
-        LU,
-        x0,
-        epsilon,
-        maxIterations,
-        1,
-        lambdaExact,
-        file,
-        3,
-        1,
-        q
-    );
-
-    // Затем запуск без нормировки на той же матрице и с тем же x0.
-    runOneIteration(
-        A,
-        LU,
-        x0,
-        epsilon,
-        maxIterations,
-        0,
-        lambdaExact,
-        file,
-        3,
-        2,
-        q
-    );
-
-    fclose(file);
+    runNormalizationExperimentWithHistory(A, LU, x0, epsilon, maxIterations, q, lambdaExact);
 
     freeMatrix(Q);
     freeMatrix(D);

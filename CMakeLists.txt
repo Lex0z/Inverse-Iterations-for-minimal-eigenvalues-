@@ -11,6 +11,7 @@ add_executable(eigenvalues
     InverseIteration.c
     Matrixs.c
     MemoryManager.c
+        NormalizationExperiment.c
 )
 
 # Результаты экспериментов всегда сохраняются в Data внутри исходного проекта,

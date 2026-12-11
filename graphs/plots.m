@@ -21,11 +21,18 @@ figure('Name', 'Эксперимент 1. Влияние точности', 'Col
 subplot(1, 2, 1);
 loglog(accuracyFinal.epsilon, omitZerosForLog(accuracyFinal.lambda_error), 'o-', ...
     'LineWidth', 1.4, 'MarkerSize', 6);
+hold on;
+loglog(accuracyFinal.epsilon, omitZerosForLog(accuracyFinal.residual_abs), 's-', ...
+    'LineWidth', 1.4, 'MarkerSize', 6);
+loglog(accuracyFinal.epsilon, omitZerosForLog(accuracyFinal.residual_rel), 's-', ...
+    'LineWidth', 1.4, 'MarkerSize', 6);
+loglog(accuracyFinal.epsilon, accuracyFinal.epsilon, '--', ...
+    'LineWidth', 1.2, 'MarkerSize', 6);
 grid on;
 box on;
 xlabel('Требуемая точность, epsilon');
-ylabel('Абсолютная ошибка собственного значения');
-title('Ошибка от заданной точности');
+title('Влияние заданной точности');
+legend('Абсолютная ошибка','Абсолютная невязка', 'Относительная невязка', 'Location','best');
 
 subplot(1, 2, 2);
 semilogx(accuracyFinal.epsilon, accuracyFinal.iteration, 'o-', ...
@@ -39,26 +46,36 @@ title('Число итераций от заданной точности');
 %% Эксперимент 2. Влияние коэффициента сходимости q
 separationFinal = finalRows(separationData);
 separationFinal = sortrows(separationFinal, 'q');
+eps = max(separationFinal.epsilon);
 
 figure('Name', 'Эксперимент 2. Влияние q', 'Color', 'w');
 
 subplot(1, 2, 1);
-plot(separationFinal.q, separationFinal.iteration, 'o-', ...
+loglog(separationFinal.q, omitZerosForLog(separationFinal.lambda_error), 'o-', ...
+    'LineWidth', 1.4, 'MarkerSize', 6); hold on;
+loglog(separationFinal.q, omitZerosForLog(separationFinal.residual_abs), 'o-', ...
     'LineWidth', 1.4, 'MarkerSize', 6);
+loglog(separationFinal.q, omitZerosForLog(separationFinal.residual_rel), 'o-', ...
+    'LineWidth', 1.4, 'MarkerSize', 6);
+
+grid on;
+box on;
+xlabel('Коэффициент сходимости, q');
+ylabel('Абсолютная ошибка собственного значения');
+title(sprintf("Итоговая ошибка при \varepsilon = %.0e", eps));
+legend('Абсолютная ошибка','Абсолютная невязка', 'Относительная невязка', 'Location','best');
+
+subplot(1, 2, 2);
+semilogx(separationFinal.q, separationFinal.iteration, 'o-', ...
+    'LineWidth', 1.4, 'MarkerSize', 6);
+ylim([0 inf]) 
 grid on;
 box on;
 xlabel('Коэффициент сходимости, q');
 ylabel('Число итераций');
 title('Скорость сходимости');
 
-subplot(1, 2, 2);
-semilogy(separationFinal.q, omitZerosForLog(separationFinal.lambda_error), 'o-', ...
-    'LineWidth', 1.4, 'MarkerSize', 6);
-grid on;
-box on;
-xlabel('Коэффициент сходимости, q');
-ylabel('Абсолютная ошибка собственного значения');
-title('Итоговая ошибка');
+
 
 %% Эксперимент 3. Влияние нормировки
 figure('Name', 'Эксперимент 3. Влияние нормировки', 'Color', 'w');
@@ -81,6 +98,7 @@ box on;
 xlabel('Номер итерации');
 ylabel('Норма собственного вектора');
 title('Изменение нормы вектора');
+ylim([0,1]);
 legend('Location', 'best');
 
 subplot(1, 2, 2);
